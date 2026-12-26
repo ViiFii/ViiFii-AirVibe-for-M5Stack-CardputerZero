@@ -4,8 +4,7 @@ Native framebuffer (`320x170`) graphical environmental monitor, altimeter, and V
 
 ## Features
 
-- **Native Framebuffer UI (`/dev/fb_lcd`)**: Fast, dependency-light rendering via `Pillow` with zero X11 overhead and instant return to `APPLaunch` on exit.<img width="320" height="170" alt="screen_20261226_113643" src="https://github.com/user-attachments/assets/96d59e96-1a8a-428d-92f7-d7834c0db06f" />
-
+- **Native Framebuffer UI (`/dev/fb_lcd`)**: Fast, dependency-light rendering via `Pillow` with zero X11 overhead and instant return to `APPLaunch` on exit.
 - **Live Top Header Readouts**: Displays real-time barometric altitude (`ALT XXXm`) right next to the active clean-air calibration baseline (`CAL XXXk`).
 - **Dual-Port Grove Auto-Detection**: Automatically scans all I2C buses and switches the Grove multiplexer so Unit ENV-Pro works out of the box on both the **Cap CC1101 Grove port** and the **side CardputerZero Grove port**.
 - **Smart 5V Power Control**: Automatically enables the 5V external power rail (`ext_5v_out` / `grove_5v_out`) on launch and turns it off on exit to preserve battery life.
