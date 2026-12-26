@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=AirVibe
+Comment=BME688 Air Quality, Altitude & Weather Monitor
+Exec=/usr/bin/python3 /usr/bin/airvibe
+Icon=share/images/airvibe.png
+Terminal=false
+Categories=Utility;
