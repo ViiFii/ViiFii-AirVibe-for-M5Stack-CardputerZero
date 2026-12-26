@@ -4,7 +4,8 @@ Native framebuffer (`320x170`) graphical environmental monitor, altimeter, and V
 
 ## Features
 
-- **Native Framebuffer UI (`/dev/fb_lcd`)**: Fast, dependency-light rendering via `Pillow` with zero X11 overhead and instant return to `APPLaunch` on exit.
+- **Native Framebuffer UI (`/dev/fb_lcd`)**: Fast, dependency-light rendering via `Pillow` with zero X11 overhead and instant return to `APPLaunch` on exit.<img width="320" height="170" alt="screen_20261226_113643" src="https://github.com/user-attachments/assets/96d59e96-1a8a-428d-92f7-d7834c0db06f" />
+
 - **Live Top Header Readouts**: Displays real-time barometric altitude (`ALT XXXm`) right next to the active clean-air calibration baseline (`CAL XXXk`).
 - **Dual-Port Grove Auto-Detection**: Automatically scans all I2C buses and switches the Grove multiplexer so Unit ENV-Pro works out of the box on both the **Cap CC1101 Grove port** and the **side CardputerZero Grove port**.
 - **Smart 5V Power Control**: Automatically enables the 5V external power rail (`ext_5v_out` / `grove_5v_out`) on launch and turns it off on exit to preserve battery life.
@@ -34,6 +35,14 @@ Native framebuffer (`320x170`) graphical environmental monitor, altimeter, and V
 - Formats follow rtl_433 descriptions. Hama EWS-800 and FanJu are unconfirmed; to record an OOK signal:
   `airvibe --capture 180`.
 - Logs: `/tmp/airvibe-{crash,fault,radio}.log`.
+<img width="320" height="170" alt="screen_20261226_113643" src="https://github.com/user-attachments/assets/1d75e0e5-e03c-4645-9384-0ec754302184" />
+<img width="320" height="170" alt="screen_20261226_113651" src="https://github.com/user-attachments/assets/05bdbc97-ba99-4db7-bf75-f547a9d4012b" />
+<img width="320" height="170" alt="screen_20261226_113704" src="https://github.com/user-attachments/assets/b4e34b06-016b-41c4-8600-ff9eb4256ffd" />
+<img width="320" height="170" alt="screen_20261226_113711" src="https://github.com/user-attachments/assets/44be2ebe-8820-4f0a-a784-4454971e1b92" />
+<img width="320" height="170" alt="screen_20261226_113716" src="https://github.com/user-attachments/assets/8e180108-d1f2-41c9-bc4d-c6dd8e6ff4d9" />
+<img width="320" height="170" alt="screen_20261226_113722" src="https://github.com/user-attachments/assets/0c1e5329-4d34-4e30-8a90-84ba8d8b7de3" />
+<img width="320" height="170" alt="screen_20261226_113734" src="https://github.com/user-attachments/assets/4b5df364-b7f9-41fb-bf19-48ed63cf1453" />
+<img width="320" height="170" alt="screen_20261226_113746" src="https://github.com/user-attachments/assets/61f5eff5-324c-4ac5-8167-6591e1c858d0" />
 
 ## Hardware Controls
 
