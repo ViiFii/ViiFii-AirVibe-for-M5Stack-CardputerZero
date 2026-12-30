@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-AirVibe v3.0.0 — Native Framebuffer (/dev/fb_lcd) GUI for M5Stack CardputerZero
+AirVibe v3.2.0 — Native Framebuffer (/dev/fb_lcd) GUI for M5Stack CardputerZero
 - Top header bar displays live Barometric Altitude ("ALT XXXm") right before "CAL XXXk"
 - 5 views: Dash -> Temp -> Air -> Alt -> Fcst (offline pressure-trend forecast)
 - Default Alarm threshold on startup: ALM = 40%, configurable via key [5] (5:Alm)
@@ -234,6 +234,29 @@ def migrate_old_files():
                 os.rename(src, new)
         except OSError:
             pass
+
+
+POWER_SUPPLY = "/sys/class/power_supply"
+
+
+def read_battery(root=POWER_SUPPLY):
+    """(percent, charging) from the first system battery, or None."""
+    for node in sorted(glob.glob(os.path.join(root, "*"))):
+        def attr(name):
+            try:
+                with open(os.path.join(node, name)) as f:
+                    return f.read().strip()
+            except OSError:
+                return ""
+        # scope "Device" = battery of a mouse, keyboard etc.
+        if attr("type") != "Battery" or attr("scope") == "Device":
+            continue
+        try:
+            percent = max(0, min(100, int(attr("capacity"))))
+        except ValueError:
+            continue
+        return percent, attr("status") == "Charging"
+    return None
 
 
 def load_json(path, default):
@@ -633,8 +656,40 @@ class AirVibeApp:
         d = ImageDraw.Draw(img)
         d.rectangle([0, 0, W, 21], fill=self.HEADER)
         d.text((8, 4), "AirVibe", fill=self.CYAN, font=self.f_md)
+        self.draw_battery(d)
         self.draw_card(d, 8, 26, W - 8, 145)
         d.text((64, 76), msg, fill=self.AMBER, font=self.f_md)
+        self.show(img)
+
+    def draw_battery(self, d):
+        """Battery icon in the top right corner; returns the x where it starts."""
+        right = SIZE[0] - 6
+        now = time.monotonic()
+        if now - getattr(self, "batt_read", -100) >= 10:
+            self.batt_read, self.batt = now, read_battery()
+        if self.batt is None:
+            return SIZE[0]
+        percent, charging = self.batt
+        color = self.GREEN if charging or percent > 40 else self.AMBER if percent > 15 else self.RED
+        x = right - 20
+        d.rectangle([x, 6, x + 17, 14], outline=color)
+        d.rectangle([x + 18, 8, x + 20, 12], fill=color)
+        if percent:
+            d.rectangle([x + 2, 8, x + 2 + round(13 * percent / 100), 12], fill=color)
+        label = f"{'+' if charging else ''}{percent}%"
+        lx = x - 3 - d.textlength(label, font=self.f_sm)
+        d.text((lx, 5), label, fill=color, font=self.f_sm)
+        return int(lx)
+
+    def show(self, img):
+        """Send a frame to the screen, with the exit countdown on top if pending."""
+        if getattr(self, "exit_at", None):
+            d = ImageDraw.Draw(img)
+            left = max(1, min(3, int(self.exit_at - time.monotonic()) + 1))
+            self.draw_card(d, 60, 55, SIZE[0] - 60, 120, outline=self.RED, fill=self.MODAL_BG)
+            for y, text, font, color in ((64, f"Exit in {left} s", self.f_lg, self.TEXT),
+                                         (96, "Any other key: cancel", self.f_sm, self.MUTED)):
+                d.text(((SIZE[0] - d.textlength(text, font=font)) / 2, y), text, fill=color, font=font)
         self.fb.blit(img)
 
     def views(self):
@@ -1078,7 +1133,7 @@ class AirVibeApp:
 
         cal_bbox = d.textbbox((0, 0), cal_tag, font=self.f_sm)
         cal_w = cal_bbox[2] - cal_bbox[0]
-        cal_x = W - 8 - cal_w
+        cal_x = self.draw_battery(d) - 8 - cal_w
         d.text((cal_x, 5), cal_tag, fill=self.GREEN, font=self.f_sm)
 
         alt_bbox = d.textbbox((0, 0), alt_tag, font=self.f_sm)
@@ -1090,17 +1145,17 @@ class AirVibeApp:
 
         if self.editing_sensor:
             self.draw_sensor_modal(d)
-            self.fb.blit(img)
+            self.show(img)
             return
 
         if self.editing_city:
             self.draw_city_modal(d)
-            self.fb.blit(img)
+            self.show(img)
             return
 
         if self.editing_alarm:
             self.draw_alarm_modal(d)
-            self.fb.blit(img)
+            self.show(img)
             return
 
         if self.err:
@@ -1109,13 +1164,13 @@ class AirVibeApp:
             for idx, ln in enumerate(self.err.splitlines()[:2]):
                 d.text((22, 68 + idx * 14), ln[:46], fill=self.TEXT, font=self.f_sm)
             d.text((64, 114), "Press [7] to enable 5V & rescan", fill=self.AMBER, font=self.f_sm)
-            self.fb.blit(img)
+            self.show(img)
             return
 
         if self.temp is None:
             self.draw_card(d, 8, 26, W - 8, 145)
             d.text((68, 76), "Initializing BME688 sensor...", fill=self.AMBER, font=self.f_md)
-            self.fb.blit(img)
+            self.show(img)
             return
 
         if self.view_mode == 0:
@@ -1206,7 +1261,7 @@ class AirVibeApp:
         elif self.view_mode == VIEW_GRAPH:
             self.draw_history(d)
 
-        self.fb.blit(img)
+        self.show(img)
 
     def handle_alarm_edit_key(self, code):
         if code in (KEY_5, KEY_ENTER, KEY_KP_ENTER):
@@ -1249,6 +1304,7 @@ class AirVibeApp:
 
         last_poll = 0.0
         running = True
+        self.exit_at, shown = None, None
         try:
             while running:
                 now = time.time()
@@ -1269,6 +1325,12 @@ class AirVibeApp:
                     for off in range(0, len(data) - INPUT_EVENT.size + 1, INPUT_EVENT.size):
                         _sec, _usec, ev_type, code, val = INPUT_EVENT.unpack_from(data, off)
                         if ev_type == EV_KEY and val == 1:
+                            if self.exit_at:
+                                if code != KEY_ESC:  # cancel, the key does nothing else
+                                    self.exit_at = None
+                                    need_redraw = True
+                                continue
+
                             if self.editing_sensor:
                                 if self.handle_sensor_key(code):
                                     need_redraw = True
@@ -1287,7 +1349,10 @@ class AirVibeApp:
                             if code == KEY_8 and self.view_mode in (VIEW_FCST, VIEW_GRAPH):
                                 self.open_sensor_setup()
                                 need_redraw = True
-                            elif code in (KEY_ESC, KEY_8, KEY_Q):
+                            elif code == KEY_ESC:  # delayed exit
+                                self.exit_at = time.monotonic() + 3
+                                need_redraw = True
+                            elif code in (KEY_8, KEY_Q):
                                 running = False
                                 break
                             elif code in (KEY_4, KEY_G, KEY_TAB, KEY_RIGHT):
@@ -1311,6 +1376,14 @@ class AirVibeApp:
                                 else:
                                     self.calibrate()
                                 need_redraw = True
+                if self.exit_at:
+                    left = self.exit_at - time.monotonic()
+                    if left <= 0:
+                        running = False
+                    elif int(left) != shown:
+                        shown, need_redraw = int(left), True
+                else:
+                    shown = None
                 if running and need_redraw:
                     self.render()
         finally:

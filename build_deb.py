@@ -2,7 +2,7 @@
 import io, os, tarfile, time
 
 PKG_NAME = "airvibe"
-VERSION = "3.0.0"
+VERSION = "3.2.0"
 ARCH = "arm64"
 OUT_DEB = f"{PKG_NAME}_{VERSION}_{ARCH}.deb"
 
