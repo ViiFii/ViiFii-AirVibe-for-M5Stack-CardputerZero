@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-AirVibe v3.2.0 — Native Framebuffer (/dev/fb_lcd) GUI for M5Stack CardputerZero
+AirVibe v3.3.0 — Native Framebuffer (/dev/fb_lcd) GUI for M5Stack CardputerZero
 - Top header bar displays live Barometric Altitude ("ALT XXXm") right before "CAL XXXk"
 - 5 views: Dash -> Temp -> Air -> Alt -> Fcst (offline pressure-trend forecast)
 - Default Alarm threshold on startup: ALM = 40%, configurable via key [5] (5:Alm)
@@ -141,10 +141,23 @@ def set_side_grove_i2c_mode(mode_val: str = "1"):
     _write_sysfs(GROVE_FUN_PATH, mode_val)
 
 
+KEY_MUTE, KEY_VOLDOWN, KEY_VOLUP = 113, 114, 115  # Fn+A, Fn+S, Fn+D
+ESC_HOLD_S = 3.0
+AUDIO = {"volume": 100, "muted": False}
+
+
+def mixer_command(volume, muted):
+    """ES8389 on card 1. 100 % = DAC 220 (the former fixed level), 0 % = DAC 0."""
+    raw = 100 + round(volume * 1.2) if volume else 0
+    switch = "off" if muted or not volume else "on"
+    return "; ".join(f"amixer -c 1 sset {name} {value} >/dev/null 2>&1"
+                     for name, value in (("Speaker", switch), ("DACL", raw), ("DACR", raw)))
+
+
 def init_audio_mixer():
     try:
         subprocess.run(
-            ["sh", "-c", "amixer -c 1 sset Speaker on >/dev/null 2>&1; amixer -c 1 sset DACL 220 >/dev/null 2>&1; amixer -c 1 sset DACR 220 >/dev/null 2>&1"],
+            ["sh", "-c", mixer_command(AUDIO["volume"], AUDIO["muted"])],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             timeout=1,
@@ -181,7 +194,7 @@ def _pick_wav(candidates):
 
 def play_wav(candidates):
     wav = _pick_wav(candidates)
-    if not wav:
+    if not wav or AUDIO["muted"] or not AUDIO["volume"]:
         return
     cmd = (
         f"aucat -i '{wav}' 2>/dev/null || "
@@ -214,7 +227,7 @@ WX_CFG_PATH = os.path.join(DATA_DIR, ".airvibe_wx_cfg.json")
 WX_STEP_S = 300
 WX_KEEP_S = 6 * 3600
 VIEW_FCST, VIEW_GRAPH = 4, 5
-VIEW_ORDER = [VIEW_FCST, VIEW_GRAPH, 0, 1, 2, 3]  # then Dash, Temp, Air, Alt
+VIEW_ORDER = [VIEW_FCST, 0, VIEW_GRAPH, 1, 2, 3]  # Fcst, Dash, Graphs, Temp, Air, Alt
 WX_NAMES = ["SUN", "PARTLY", "CLOUDY", "RAIN"]
 CITIES = [
     ("Vilnius", 120), ("Kaunas", 50), ("Klaipeda", 10), ("Siauliai", 130),
@@ -573,6 +586,11 @@ class AirVibeApp:
         cfg = cfg if isinstance(cfg, dict) else {}
         saved = ext_sensor.ALIASES.get(cfg.get("sensor"), cfg.get("sensor"))
         self.sensor_name = saved if saved in ext_sensor.SENSORS else "Off"
+        volume = cfg.get("volume", 100)
+        AUDIO["volume"] = max(0, min(100, volume)) if isinstance(volume, int) else 100
+        AUDIO["muted"] = cfg.get("muted") is True
+        init_audio_mixer()
+        self.esc_since, self.toast, self.toast_until = None, "", 0.0
         self.ext = ext_sensor.ExtSensor()
         ch = cfg.get("channel", 0)
         self.channel = ch if isinstance(ch, int) and 0 <= ch <= ext_sensor.SENSORS[self.sensor_name][1] else 0
@@ -683,14 +701,35 @@ class AirVibeApp:
 
     def show(self, img):
         """Send a frame to the screen, with the exit countdown on top if pending."""
-        if getattr(self, "exit_at", None):
+        since = getattr(self, "esc_since", None)
+        toast = getattr(self, "toast", "") if time.monotonic() < getattr(self, "toast_until", 0) else ""
+        if since is not None or toast:
             d = ImageDraw.Draw(img)
-            left = max(1, min(3, int(self.exit_at - time.monotonic()) + 1))
-            self.draw_card(d, 60, 55, SIZE[0] - 60, 120, outline=self.RED, fill=self.MODAL_BG)
-            for y, text, font, color in ((64, f"Exit in {left} s", self.f_lg, self.TEXT),
-                                         (96, "Any other key: cancel", self.f_sm, self.MUTED)):
-                d.text(((SIZE[0] - d.textlength(text, font=font)) / 2, y), text, fill=color, font=font)
+            self.draw_card(d, 60, 55, SIZE[0] - 60, 112, outline=self.RED if since else self.GREEN,
+                           fill=self.MODAL_BG)
+            text = "Hold ESC to exit" if since is not None else toast
+            d.text(((SIZE[0] - d.textlength(text, font=self.f_lg)) / 2, 64), text, fill=self.TEXT, font=self.f_lg)
+            if since is not None:
+                part = min(1.0, (time.monotonic() - since) / ESC_HOLD_S)
+                color = self.RED
+            else:
+                part, color = AUDIO["volume"] / 100, self.MUTED if AUDIO["muted"] else self.GREEN
+            d.rectangle([76, 94, SIZE[0] - 76, 102], outline=self.BORDER)
+            if part > 0:
+                d.rectangle([76, 94, 76 + (SIZE[0] - 152) * part, 102], fill=color)
         self.fb.blit(img)
+
+    def handle_volume_key(self, code):
+        if code == KEY_MUTE:
+            AUDIO["muted"] = not AUDIO["muted"]
+        else:
+            step = -10 if code == KEY_VOLDOWN else 10
+            AUDIO["volume"] = max(0, min(100, AUDIO["volume"] + step))
+            AUDIO["muted"] = False
+        init_audio_mixer()
+        self.save_cfg()
+        self.toast = "MUTE" if AUDIO["muted"] else f"Volume {AUDIO['volume']}%"
+        self.toast_until = time.monotonic() + 1.5
 
     def views(self):
         """The graph screen exists only with a Cap CC1101 and a selected sensor."""
@@ -779,7 +818,8 @@ class AirVibeApp:
 
     def save_cfg(self):
         return save_json(WX_CFG_PATH, {"city": self.city, "elev": self.elev, "sensor": self.sensor_name,
-                                        "channel": self.channel})
+                                        "channel": self.channel,
+                                        "volume": AUDIO["volume"], "muted": AUDIO["muted"]})
 
     def open_sensor_setup(self):
         if not self.ext.probe():
@@ -1304,7 +1344,7 @@ class AirVibeApp:
 
         last_poll = 0.0
         running = True
-        self.exit_at, shown = None, None
+        self.esc_since = None
         try:
             while running:
                 now = time.time()
@@ -1324,11 +1364,13 @@ class AirVibeApp:
                         continue
                     for off in range(0, len(data) - INPUT_EVENT.size + 1, INPUT_EVENT.size):
                         _sec, _usec, ev_type, code, val = INPUT_EVENT.unpack_from(data, off)
+                        if ev_type == EV_KEY and code == KEY_ESC and val == 0 and self.esc_since is not None:
+                            self.esc_since = None  # released too early
+                            need_redraw = True
                         if ev_type == EV_KEY and val == 1:
-                            if self.exit_at:
-                                if code != KEY_ESC:  # cancel, the key does nothing else
-                                    self.exit_at = None
-                                    need_redraw = True
+                            if code in (KEY_MUTE, KEY_VOLDOWN, KEY_VOLUP):
+                                self.handle_volume_key(code)
+                                need_redraw = True
                                 continue
 
                             if self.editing_sensor:
@@ -1349,8 +1391,8 @@ class AirVibeApp:
                             if code == KEY_8 and self.view_mode in (VIEW_FCST, VIEW_GRAPH):
                                 self.open_sensor_setup()
                                 need_redraw = True
-                            elif code == KEY_ESC:  # delayed exit
-                                self.exit_at = time.monotonic() + 3
+                            elif code == KEY_ESC:  # exit only if held
+                                self.esc_since = time.monotonic()
                                 need_redraw = True
                             elif code in (KEY_8, KEY_Q):
                                 running = False
@@ -1376,14 +1418,10 @@ class AirVibeApp:
                                 else:
                                     self.calibrate()
                                 need_redraw = True
-                if self.exit_at:
-                    left = self.exit_at - time.monotonic()
-                    if left <= 0:
+                if self.esc_since is not None:
+                    if time.monotonic() - self.esc_since >= ESC_HOLD_S:
                         running = False
-                    elif int(left) != shown:
-                        shown, need_redraw = int(left), True
-                else:
-                    shown = None
+                    need_redraw = True  # animate the progress bar
                 if running and need_redraw:
                     self.render()
         finally:

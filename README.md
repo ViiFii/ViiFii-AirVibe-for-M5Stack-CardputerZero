@@ -1,4 +1,4 @@
-# AirVibe for M5Stack CardputerZero (v3.2.0)
+# AirVibe for M5Stack CardputerZero (v3.3.0)
 
 Offline weather, air quality and altitude monitor with a `320x170` framebuffer UI.
 It uses the **M5Stack Unit ENV-Pro** (Bosch BME688) and, optionally, the **Cap CC1101** for outdoor 433/868 MHz sensors.
@@ -8,6 +8,7 @@ It uses the **M5Stack Unit ENV-Pro** (Bosch BME688) and, optionally, the **Cap C
 - Pressure-trend forecast with weather icons (main screen).
 - 6-hour graphs of outdoor temperature and humidity.
 - Indoor temperature, humidity, dew point, IAQ, gas resistance, pressure and altitude.
+- Speaker volume and mute, remembered between starts (ES8389, ALSA card 1).
 - IAQ audio alarm, clean-air calibration, CSV logging.
 - Battery level in the top right corner (`+` while charging; hidden if the system reports no battery).
 - Works without internet. The BME688 driver is bundled.
@@ -17,9 +18,9 @@ It uses the **M5Stack Unit ENV-Pro** (Bosch BME688) and, optionally, the **Cap C
 Switch with `4`, `G`, `Tab` or `→`.
 
 1. **Fcst**: current and expected weather, pressure reduced to sea level, outdoor values in red.
-2. **Graphs**: outdoor temperature and humidity. Shown only with a Cap CC1101 and a selected sensor.
-3. **Dash**: four cards with indoor readings.
-4. **Temp**, **Air**, **Alt**: indoor trend graphs.
+2. **Dash**: four cards with indoor readings.
+3. **Graphs**: outdoor temperature and humidity. Shown only with a Cap CC1101 and a selected sensor.
+4. **Temp**, 5. **Air**, 6. **Alt**: indoor trend graphs.
 
 ## Installation
 
@@ -34,7 +35,7 @@ Build and install:
 
 ```bash
 python3 build_deb.py
-sudo dpkg -i airvibe_3.2.0_arm64.deb
+sudo dpkg -i airvibe_3.3.0_arm64.deb
 ```
 
 The package replaces the older `cp0-env-pro`; settings, history and the CSV log are moved on first start.
@@ -50,7 +51,9 @@ The package replaces the older `cp0-env-pro`; settings, history and the CSV log 
 | `7` / `C` / `R` | all screens | Calibrate clean air, or retry the sensor scan |
 | `8` | Fcst, Graphs | External sensor setup (needs the Cap) |
 | `8` | other screens | Exit |
-| `ESC` | all screens | Exit after a 3 s countdown; any other key cancels |
+| `Fn+A` | all screens | Mute / unmute |
+| `Fn+S` / `Fn+D` | all screens | Volume down / up, 10 % steps |
+| hold `ESC` | all screens | Exit after 3 s; release earlier to stay |
 | `Q` | all screens | Exit at once |
 
 **City setup:** `4`/`6` or arrows pick a city, `-`/`+` change elevation by 10 m, digits type it, `Enter` or `5` saves.
